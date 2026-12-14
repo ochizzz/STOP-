@@ -198,13 +198,6 @@ input.sw:checked{background:var(--go)} input.sw:checked::after{transform:transla
 #gStage{flex:1;position:relative;min-height:0;overflow:hidden}
 #g3d,#g2d{position:absolute;left:0;top:0;display:block}
 #g2d{touch-action:none}
-#gArms{position:absolute;inset:0;pointer-events:none}
-.arm{position:absolute;left:0;top:0;width:48px;height:48px;border-radius:50%;pointer-events:auto;display:flex;align-items:center;justify-content:center;
-  background:#fff;box-shadow:0 2px 8px rgba(24,25,26,.3);transition:background .12s,transform .08s;color:#fff;border:3px solid #fff}
-.arm svg{width:22px;height:22px}
-.arm.go{background:var(--go)} .arm.prepare{background:var(--prepare)} .arm.stop{background:var(--stop)}
-.arm.zen{box-shadow:0 0 0 3px var(--purple),0 2px 8px rgba(24,25,26,.3)}
-.arm:active{transform:scale(.92)}
 #gCard{position:absolute;left:0;top:0;width:224px;background:var(--surface);border-radius:var(--r12);box-shadow:var(--e2);padding:10px 12px 12px;display:none;z-index:5}
 #gCard.on{display:block}
 #gCard .ch{display:flex;align-items:baseline;gap:6px}

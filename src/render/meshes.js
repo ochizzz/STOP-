@@ -184,7 +184,7 @@ export function copModel(eq = {}) {
   P.push(box(3.6, 11, 3.6, '#2A2E3F', 0, 6, -2.4), box(3.6, 11, 3.6, '#2A2E3F', 0, 6, 2.4));
   P.push(box(7, 13, 10, uni, 0, 17, 0));
   P.push(box(7.2, 1.6, 10.2, '#1E2128', 0, 19.5, 0));
-  P.push(box(3.4, 9, 3.4, uni, 0, 20, -6.6));             // левая рука
+  P.push(box(7.4, 1.4, 10.4, '#FFFFFF', 0, 27.6, 0));        // белая портупея у ворота
   // голова
   P.push(ico(4.8, skin, 0, 34.5, 0, 1));
   P.push(box(1.2, 1.4, 5, '#5A3A22', 4.3, 32.6, 0));        // усы
@@ -203,16 +203,22 @@ export function copModel(eq = {}) {
   if (acc === 'a-whistle') P.push(box(2.2, 1.2, 1.2, '#FFC400', 5, 31.5, 1.5));
   const body = new THREE.Mesh(merge(P), MAT.flat);
   body.castShadow = true;
-  // рука с жезлом — отдельно, чтобы махать
-  const arm = new THREE.Group();
-  arm.position.set(0, 25, 6.6);
-  const armMesh = new THREE.Mesh(merge([box(3.4, 3.4, 9, uni, 0, -1.7, 4.5), ico(1.9, skin, 0, 0, 9.5)]), MAT.flat);
+  // руки на шарнирах в плечах: висят вниз (−y), позы задаются поворотом группы
+  //   в стороны: rotation.x = ±π/2 · вперёд: rotation.z = π/2 · вверх: rotation.x = −π (правая)
+  const mkArm = side => {
+    const a = new THREE.Group();
+    a.position.set(0, 28, side * 6.6);
+    a.add(new THREE.Mesh(merge([box(3.4, 11, 3.4, uni, 0, -11, 0), box(3.8, 2.4, 3.8, '#FFFFFF', 0, -11.5, 0), ico(1.9, skin, 0, -12.6, 0)]), MAT.flat));
+    return a;
+  };
+  const armL = mkArm(-1), armR = mkArm(1);
   const baton = new THREE.Mesh(merge([cyl(1.1, 1.1, 16, 6, bat.main, 0, 0, 0), cyl(1.15, 1.15, 2.6, 6, bat.stripe, 0, 2, 0), cyl(1.15, 1.15, 2.6, 6, bat.stripe, 0, -3.5, 0)]), bat.glow ? MAT.glow(bat.main) : MAT.flat);
-  baton.position.set(0, 7, 9.6);
-  arm.add(armMesh, baton);
+  baton.position.set(0, -20, 0);
+  armR.add(baton);
+  armL.children[0].castShadow = armR.children[0].castShadow = baton.castShadow = true;
   const g = new THREE.Group();
-  g.add(body, arm);
-  g.userData = { arm, baton };
+  g.add(body, armL, armR);
+  g.userData = { arm: armR, armL, armR, baton };
   return g;
 }
 

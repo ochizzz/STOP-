@@ -159,7 +159,40 @@ export function createScene3D(canvas, world, theme, opts = {}) {
   // регулировщик
   const cop = copModel(opts.cosmetics);
   cop.position.set(geo.cop.x, 2, geo.cop.y);
+  cop.scale.setScalar(1.3);
   scene.add(cop);
+  // стрелки потока на асфальте перед стоп-линией: видно, кто сейчас едет
+  const arrowShape = new THREE.Shape([[-10, -2.6], [2, -2.6], [2, -6.5], [11, 0], [2, 6.5], [2, 2.6], [-10, 2.6]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const arrowGeo = new THREE.ShapeGeometry(arrowShape).rotateX(-Math.PI / 2);
+  const flow = {};
+  for (const A of geo.arms) {
+    const h = HEAD[A], vert = h[0] === 0, n = vert ? geo.nv : geo.nh, ext = vert ? by : bx, r = [-h[1], h[0]];
+    const mat = new THREE.MeshBasicMaterial({ color: '#1E8E57', transparent: true, opacity: .92, depthWrite: false });
+    const grp = new THREE.Group();
+    for (let k = 0; k < n; k++) for (const u of [ext + 52, ext + 86]) {
+      const m = new THREE.Mesh(arrowGeo, mat);
+      m.position.set(C.x - h[0] * u + r[0] * (k + .5) * LW, .3, C.y - h[1] * u + r[1] * (k + .5) * LW);
+      m.rotation.y = Math.atan2(-h[1], h[0]);
+      grp.add(m);
+    }
+    scene.add(grp); flow[A] = { grp, mat };
+  }
+  /* Поза регулировщика по ПДД — следствие сигналов:
+     руки в стороны — едут те, к кому он боком; правая рука вперёд — едут только слева от него;
+     жезл вверх — всем стоп (как жёлтый). */
+  const yawFace = (fx, fy) => Math.atan2(-fy, fx);
+  const POSE = { pair: [Math.PI / 2, 0, -Math.PI / 2, 0], one: [0, 0, 0, Math.PI / 2], stop: [0, 0, -Math.PI, 0] };
+  const copState = { pose: 'pair', yaw: 0 };
+  function copPose() {
+    const go = geo.arms.filter(A => world.sig[A].state === 'GO');
+    const vert = A => HEAD[A][0] === 0;
+    if (!go.length) { copState.pose = 'stop'; return; }
+    if (go.length === 1) {                                     // левым боком к открытой стороне
+      const h = HEAD[go[0]]; copState.pose = 'one'; copState.yaw = Math.atan2(h[0], h[1]); return;
+    }
+    const v = go.filter(vert).length >= go.length / 2;
+    copState.pose = 'pair'; copState.yaw = v ? yawFace(1, 0) : yawFace(0, 1);   // лицом к камере, боком к открытой дороге
+  }
   // конусы закрытых выездов
   const coneGeo = coneGeometry(), cones = new THREE.Group(); scene.add(cones);
   function setClosed(sides) {
@@ -249,15 +282,20 @@ export function createScene3D(canvas, world, theme, opts = {}) {
       const st = world.sig[A].state;
       stopLines[A].material.color.set(st === 'GO' ? '#1E8E57' : st === 'PREPARE' ? (Math.floor(t * 6) % 2 ? '#F2B320' : '#B88300') : '#D92D20');
     }
-    // регулировщик: смотрит на последнее открытое направление и машет жезлом
-    const greens = geo.arms.filter(A => world.sig[A].state === 'GO');
-    if (greens.length) {
-      const h = HEAD[greens[greens.length - 1]];
-      const target = Math.atan2(-h[1], -h[0]);                   // лицом к въезду
-      let d = -target - cop.rotation.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      cop.rotation.y += d * .12;
+    // регулировщик: поворот и поза плавно догоняют сигналы
+    copPose();
+    let d = copState.yaw - cop.rotation.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    cop.rotation.y += d * Math.min(1, dt * 9);
+    const tgt = POSE[copState.pose], { armL, armR } = cop.userData, k = Math.min(1, dt * 10);
+    const wob = copState.pose === 'pair' ? Math.sin(t * 3) * .04 : 0;
+    armL.rotation.x += (tgt[0] + wob - armL.rotation.x) * k; armL.rotation.z += (tgt[1] - armL.rotation.z) * k;
+    armR.rotation.x += (tgt[2] - wob - armR.rotation.x) * k; armR.rotation.z += (tgt[3] - armR.rotation.z) * k;
+    // стрелки потока
+    for (const A of geo.arms) {
+      const st = world.sig[A].state, f = flow[A];
+      f.grp.visible = st === 'GO' || (st === 'PREPARE' && Math.floor(t * 6) % 2 === 0);
+      f.mat.color.set(st === 'GO' ? '#1E8E57' : '#D99A00');
     }
-    cop.userData.arm.rotation.x = -1.1 + Math.sin(t * 7) * .55;
     if (copFly > 0) {
       copFly = Math.max(0, copFly - dt);
       const p = 1 - copFly / 1.3;
@@ -302,6 +340,7 @@ export function createScene3D(canvas, world, theme, opts = {}) {
   return {
     frame, project, pick, resize, setClosed, setWeather, puff,
     copHit() { copFly = 1.3; copLanded = false; },
+    copScreen() { return project(cop.position.x, cop.position.z, 30); },
     dispose() {
       // геометрии машин кэшируются между сменами — освобождаем только своё
       paintMesh.geometry.dispose(); city.geometry.dispose(); ground.geometry.dispose(); walks.geometry.dispose(); roadV.geometry.dispose(); roadH.geometry.dispose();

@@ -1,6 +1,8 @@
 /* ============ Контроллер смены: цикл, ввод, HUD, 2D-слой ============
-   Hybrid Control (п. 3.3): кнопки направлений на поле + жесты.
-   Свайп по стороне к центру — GO, от центра — STOP; свайп по центру — открыть пару.
+   Управление жестами регулировщика (как в ПДД):
+   свайп вдоль дороги — он встаёт к ней боком, дорога едет, поперечная стоит;
+   тап по стороне — правая рука вперёд, едет только эта сторона;
+   тап по регулировщику или по центру перекрёстка — жезл вверх, всем стоп.
    Тап по машине — информация и доступные команды. */
 import { createWorld, worldWidth, STEP, FUME } from '../sim/world.js';
 import { createClock } from '../sim/clock.js';
@@ -49,50 +51,32 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
     cv2.width = r.width * dpr; cv2.height = r.height * dpr; cv2.style.width = r.width + 'px'; cv2.style.height = r.height + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     scene.resize();
-    orientArms?.();
   }
-  let orientArms = null;
   resize2d();
   const onResize = () => resize2d();
   window.addEventListener('resize', onResize, L);
 
-  /* ---------- кнопки направлений ---------- */
-  const armsEl = $('gArms');
-  armsEl.innerHTML = '';
-  const armBtns = {};
-  for (const A of geo.arms) {
-    const b = document.createElement('button');
-    b.className = 'arm'; b.dataset.a = A;
-    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 12h13M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    b.addEventListener('pointerdown', e => { e.stopPropagation(); audio(); });
-    b.addEventListener('click', e => { e.stopPropagation(); onArm(A); });
-    armsEl.appendChild(b); armBtns[A] = b;
+  /* ---------- жесты регулировщика ---------- */
+  const vertical = A => HEAD[A][0] === 0;
+  // обучение по шагам: 1 — свайп вдоль дороги, 2 — тап по стороне, 3 — тап по регулировщику
+  const learn = step => { if (tutorial === step) { tutorial = step < 3 ? step + 1 : 0; tutorialT = 0; } };
+  let tutorialT = 0;
+  function openRoad(vert) {
+    const on = geo.arms.filter(A => vertical(A) === vert);
+    if (!on.length) return;
+    for (const A of geo.arms) world.setSignal(A, on.includes(A) ? 'GO' : 'STOP');
+    sfx.whistle(); learn(1);
   }
-  // стрелка показывает направление движения так, как его видно на экране
-  const armBack = {};
-  orientArms = () => {
-    // кнопка не должна закрывать регулировщика: отодвигаем её назад вдоль подъезда
-    const cp = scene.project(geo.cop.x, geo.cop.y, 18);
-    for (const A of geo.arms) {
-      armBack[A] = 0;
-      for (let k = 0; k < 8; k++) { const an = armAnchor(A), p = scene.project(an.x, an.y, 4); if (Math.hypot(p.x - cp.x, p.y - cp.y) > 64) break; armBack[A] += 16; }
-    }
-    for (const A of geo.arms) {
-      const h = HEAD[A], an = armAnchor(A), p = scene.project(an.x, an.y), q = scene.project(an.x + h[0] * 40, an.y + h[1] * 40);
-      armBtns[A].firstChild.style.transform = `rotate(${Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI}deg)`;
-    }
-  };
-  orientArms();
-  function armAnchor(A) {
-    const h = HEAD[A], vert = h[0] === 0, n = vert ? geo.nv : geo.nh, ext = vert ? geo.by : geo.bx;
-    const r = [-h[1], h[0]], back = armBack[A] || 0;
-    return { x: geo.C.x - h[0] * (ext + 62 + back) + r[0] * (n * geo.LW + 26), y: geo.C.y - h[1] * (ext + 62 + back) + r[1] * (n * geo.LW + 26) };
+  function openSide(A) {
+    for (const X of geo.arms) world.setSignal(X, X === A ? 'GO' : 'STOP');
+    sfx.toggle(); learn(2);
   }
-  function onArm(A) {
-    if (!running || paused || world.S.over) return;
-    if (zenMode) { if (world.zen(A)) { sfx.ding(); zenMode = false; } return; }
-    world.toggleSignal(A); sfx.toggle(); tutorial = 0;
+  function stopAll() {
+    if (geo.arms.every(A => world.sig[A].state !== 'GO')) return;
+    for (const A of geo.arms) world.setSignal(A, 'STOP');
+    sfx.whistle(); learn(3);
   }
+  const onCop = (x, y) => { const c = scene.copScreen(), r = cv2.getBoundingClientRect(); return Math.hypot(x - r.left - c.x, y - r.top - c.y) < 34; };
 
   /* ---------- ввод на поле ---------- */
   let ptr = null;
@@ -128,20 +112,13 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
     if (c) return openCard(c.id);
     closeCard();
     const A = armAt(a);
-    if (A) onArm(A);
+    if (zenMode) { if (A && world.zen(A)) { sfx.ding(); zenMode = false; } return; }
+    if (onCop(p0.x, p0.y) || !A) return stopAll();
+    openSide(A);
   }, L);
+  // свайп в любом месте: регулировщик встаёт боком к дороге вдоль свайпа
   function swipe(a, b) {
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const A = armAt(a);
-    tutorial = 0;
-    if (A) {
-      const h = HEAD[A], toward = dx * h[0] + dy * h[1] > 0;
-      world.setSignal(A, toward ? 'GO' : 'STOP'); sfx.toggle(); return;
-    }
-    // свайп по центру: открыть пару направлений вдоль свайпа, остальные — стоп
-    const vert = Math.abs(dy) > Math.abs(dx);
-    for (const X of geo.arms) world.setSignal(X, ((X === 'N' || X === 'S') === vert) ? 'GO' : 'STOP');
-    sfx.whistle();
+    openRoad(Math.abs(b.y - a.y) > Math.abs(b.x - a.x));
   }
 
   /* ---------- карточка машины ---------- */
@@ -247,7 +224,6 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
   function hud() {
     const S = world.S, p = world.progress();
     const key = [S.errors, Math.round(S.score), Math.round(S.chaos), Math.round(S.patience), p ? Math.floor(p.cur) : '', S.tasks.filter(t => t.state === 'active').map(t => t.text + Math.ceil(t.deadline ? t.deadline - (t.started ?? 0) : 0)).join(), Math.ceil(S.whistleCd), Math.ceil(S.zenCd), S.siren, S.donut, zenMode].join('|');
-    for (const A of geo.arms) { const st = world.sig[A].state; armBtns[A].className = 'arm ' + st.toLowerCase() + (zenMode ? ' zen' : ''); }
     if (key === hudKey) return; hudKey = key;
     $('hErrors').innerHTML = `<b>${S.errors}</b>/${S.maxErrors}`;
     $('hScore').textContent = Math.max(0, Math.round(S.score));
@@ -362,16 +338,47 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
       else emoji(f.text, p.x, p.y - 20 - rise, 18);
       ctx.globalAlpha = 1;
     }
-    // подсказка в начале
-    if (tutorial > 0 && S.time < 14) {
-      const A = geo.arms.find(X => world.sig[X].state !== 'GO') || geo.arms[0];
-      const an = scene.project(armAnchor(A).x, armAnchor(A).y);
-      const bob = Math.sin(S.time * 6) * 6;
-      pill(r.width / 2, r.height - 150, 'Нажми стрелку или свайпни вдоль дороги', '#1F2433', '#FFFFFF', 12);
-      emoji('👆', an.x + 14, an.y + 30 + bob, 30);
+    // обучение: «палец» показывает жест, подпись объясняет правило
+    if (tutorial > 0) {
+      tutorialT += dt;
+      if (tutorialT > 25) tutorial = 0;
+      const C = geo.C, msg = ['', 'Свайпни вдоль дороги — регулировщик встанет к ней боком, и она поедет', 'Тап по стороне дороги — поедет только она', 'Тап по регулировщику — жезл вверх: всем стоп'][tutorial] || '';
+      if (tutorial === 1) {
+        const closed = geo.arms.find(A => world.sig[A].state !== 'GO') || geo.arms[0], v = vertical(closed);
+        const ext = (v ? geo.by : geo.bx) + 120, q = (tutorialT % 1.6) / 1.2;
+        const p0 = scene.project(C.x + (v ? 0 : ext), C.y + (v ? ext : 0)), p1 = scene.project(C.x - (v ? 0 : ext), C.y - (v ? ext : 0));
+        if (q <= 1) finger(p0.x + (p1.x - p0.x) * q, p0.y + (p1.y - p0.y) * q, p0, q);
+      } else if (tutorial === 2) {
+        const A = geo.arms.find(X => world.sig[X].state !== 'GO') || geo.arms[0], h = HEAD[A], ext = (vertical(A) ? geo.by : geo.bx) + 110;
+        const p = scene.project(C.x - h[0] * ext, C.y - h[1] * ext);
+        finger(p.x, p.y, null, 0);
+      } else if (tutorial === 3) { const p = scene.copScreen(); finger(p.x, p.y, null, 0); }
+      if (msg) wrapPill(r.width / 2, r.height - 156, msg, r.width - 48);
     }
     if (S.frozen > 0) { ctx.fillStyle = Math.floor(S.time * 8) % 2 ? 'rgba(232,65,58,.12)' : 'rgba(47,111,235,.12)'; ctx.fillRect(0, 0, r.width, r.height); }
-    if (zenMode) pill(r.width / 2, r.height - 22, 'Выбери направление — успокоить водителей', '#9B51E0', '#FFFFFF', 12);
+    if (zenMode) pill(r.width / 2, r.height - 22, 'Тапни по дороге — успокоить её водителей', '#9B51E0', '#FFFFFF', 12);
+  }
+  // точка-«палец» с шлейфом; без шлейфа — пульсирует на месте
+  function finger(x, y, from, q) {
+    const t = performance.now() / 1000;
+    if (from && q > 0) {
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(from.x + (x - from.x) * Math.max(0, 1 - .45 / q), from.y + (y - from.y) * Math.max(0, 1 - .45 / q)); ctx.lineTo(x, y); ctx.stroke();
+    }
+    const k = from ? 1 : 1 + .12 * Math.sin(t * 7);
+    ctx.save(); ctx.shadowColor = 'rgba(24,25,26,.35)'; ctx.shadowBlur = 10;
+    ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.arc(x, y, 13 * k, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    if (!from) { ctx.strokeStyle = `rgba(255,255,255,${.6 - (t % 1) * .6})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 14 + (t % 1) * 22, 0, Math.PI * 2); ctx.stroke(); }
+  }
+  // плашка в одну-две строки
+  function wrapPill(x, y, text, maxW) {
+    ctx.font = `600 13px ${FONT}`;
+    const words = text.split(' '), lines = [''];
+    for (const w of words) { const t = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w; if (ctx.measureText(t).width > Math.min(maxW, 340) - 28 && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = t; }
+    const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 28, h = lines.length * 18 + 16;
+    ctx.save(); ctx.shadowColor = 'rgba(24,25,26,.25)'; ctx.shadowBlur = 10; ctx.fillStyle = '#1F2433'; rr(x - w / 2, y - h / 2, w, h, 12); ctx.fill(); ctx.restore();
+    ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    lines.forEach((l, i) => ctx.fillText(l, x, y - h / 2 + 8 + 9 + i * 18));
   }
   const FONT = '"Inter",system-ui,sans-serif', EMO = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
   function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
@@ -404,14 +411,6 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
   function badge(x, y, e, col, k = 1) { ctx.save(); ctx.shadowColor = 'rgba(31,36,51,.3)'; ctx.shadowBlur = 8; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 14 * k, 0, Math.PI * 2); ctx.fill(); ctx.restore(); emoji(e, x, y, 15 * k); }
 
   /* ---------- цикл ---------- */
-  function placeArms() {
-    const r = stage.getBoundingClientRect();
-    for (const A of geo.arms) {
-      const an = armAnchor(A), p = scene.project(an.x, an.y, 4);
-      const x = Math.max(30, Math.min(r.width - 30, p.x)), y = Math.max(150, Math.min(r.height - 130, p.y));
-      armBtns[A].style.transform = `translate(${x - 24}px,${y - 24}px)`;
-    }
-  }
   function loop(now) {
     const frame = Math.min(.25, (now - last) / 1000); last = now;
     if (running && !paused) {
@@ -421,7 +420,7 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
     }
     if (!ended) {
       scene.frame(paused ? 0 : frame, paused ? 1 : alpha, selected);
-      placeArms(); placeCard();
+      placeCard();
       drawOverlay(paused ? 0 : frame);
       hud();
       raf = requestAnimationFrame(loop);
