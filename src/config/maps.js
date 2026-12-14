@@ -13,10 +13,11 @@ export const MAPS = {
 
 // Визуальные темы районов (только оформление, на правила не влияют)
 export const THEMES = {
-  oldtown:    { road: '#5A5F6E', walk: '#D9CDBA', ground: '#C9B89B', roofs: ['#C46A4A', '#B8573E', '#D9A066', '#8C6A5A'], walls: '#EADBC4', trees: .25 },
-  sleep:      { road: '#565C6E', walk: '#E2E4E8', ground: '#A9CC8E', roofs: ['#9AA6B8', '#C4CBD6', '#E8C07A', '#88B4D8'], walls: '#F1F2F4', trees: .5 },
-  center:     { road: '#4E5466', walk: '#E3E1DC', ground: '#BFC6CF', roofs: ['#5B6B86', '#7C8BA6', '#3E4A61', '#A9B4C6'], walls: '#DCE1E8', trees: .12 },
-  market:     { road: '#575B68', walk: '#EBDCC1', ground: '#E3C68E', roofs: ['#E07A4F', '#F2B84B', '#4FA3A0', '#D9534F'], walls: '#F5E8D2', trees: .2 },
-  industrial: { road: '#50545E', walk: '#C9C6BF', ground: '#A7A396', roofs: ['#7A8290', '#9C8C72', '#5E6B73', '#B07A4F'], walls: '#BDB8AE', trees: .1 },
-  highway:    { road: '#474C5A', walk: '#D5D7DB', ground: '#9DBF7E', roofs: ['#8FA3B8', '#C9CED6', '#6E7F96'], walls: '#E3E6EA', trees: .35 },
+  // приглушённая «картографическая» палитра (дизайн-код 1.0): крыши как здания на карте, асфальт графитовый
+  oldtown:    { road: '#5C5F63', walk: '#EEEDE8', ground: '#E4E2DB', roofs: ['#D9D5CC', '#CFCAC0', '#E2DED6', '#C7C1B6'], walls: '#F1EFEA', trees: .25 },
+  sleep:      { road: '#5A5D62', walk: '#EFEEEA', ground: '#DDE5D3', roofs: ['#D6D8DA', '#CBCED1', '#E0E1E2', '#C2C6CA'], walls: '#F3F3F1', trees: .5 },
+  center:     { road: '#54575C', walk: '#ECEBE7', ground: '#E1E0DB', roofs: ['#BFC3C8', '#CDD0D4', '#A9AEB5', '#D8DADD'], walls: '#EDEEEF', trees: .12 },
+  market:     { road: '#5A5C60', walk: '#EFEDE7', ground: '#E6E1D6', roofs: ['#D8D0C2', '#CCC3B3', '#E1DBD0', '#BDB4A5'], walls: '#F2EFE9', trees: .2 },
+  industrial: { road: '#55585C', walk: '#E3E2DE', ground: '#D9D7D1', roofs: ['#B9BBBE', '#C6C4BF', '#A7AAAE', '#CFCDC8'], walls: '#DEDDD9', trees: .1 },
+  highway:    { road: '#4F5256', walk: '#E9E9E6', ground: '#D7E0CD', roofs: ['#C5C9CD', '#D2D5D8', '#B5BAC0'], walls: '#ECEDEE', trees: .35 },
 };

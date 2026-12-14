@@ -1,7 +1,7 @@
 {
   "name": "stop-patrol",
   "private": true,
-  "version": "3.0.0",
+  "version": "3.1.0",
   "type": "module",
   "description": "STOP! — мобильная игра про регулировщика",
   "scripts": {
@@ -17,6 +17,7 @@
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
     "@capacitor/ios": "^8.6.3",
+    "lucide": "^1.91.0",
     "three": "^0.187.0"
   },
   "devDependencies": {

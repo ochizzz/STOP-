@@ -3,7 +3,7 @@
 // len/wid — габариты (мировые единицы), vmax — скорость, accel/brake — разгон/торможение.
 // pts — очки за проезд, chars — вероятности характеров водителя.
 export const VEHICLES = {
-  car:    { name: 'Легковушка',   len: 44, wid: 26, vmax: 110, accel: 190, brake: 330, pts: 10, colors: ['#3E7BEA', '#E8574A', '#3DBB6A', '#F0A23A', '#8E62E0', '#2FB5B5', '#E85F9C', '#EEF1F6', '#4A5568'], chars: { calm: 5, newbie: 2, sport: 1.2, rich: 1, pensioner: 1.3, aggressive: 1 } },
+  car:    { name: 'Легковушка',   len: 44, wid: 26, vmax: 110, accel: 190, brake: 330, pts: 10, colors: ['#F2F3F4', '#F2F3F4', '#C9CDD2', '#9AA0A6', '#3B3F45', '#1F2226', '#4A6FA5', '#9E3B36', '#5E7A63'], chars: { calm: 5, newbie: 2, sport: 1.2, rich: 1, pensioner: 1.3, aggressive: 1 } },
   taxi:   { name: 'Такси',        len: 46, wid: 26, vmax: 128, accel: 220, brake: 340, pts: 10, color: '#FFC83D', chars: { taxi: 1 } },
   bus:    { name: 'Автобус',      len: 80, wid: 30, vmax: 80,  accel: 85,  brake: 260, pts: 20, color: '#F29F3A', chars: { busdriver: 1 } },
   truck:  { name: 'Грузовик',     len: 72, wid: 31, vmax: 76,  accel: 75,  brake: 240, pts: 20, color: '#5267B5', wide: true, chars: { calm: 2, aggressive: .7 } },

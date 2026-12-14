@@ -4,12 +4,12 @@
    Баланс правится здесь, без изменения кода. */
 
 export const DISTRICTS = [
-  { id: 'oldtown',    name: 'Старый город',   feature: 'Узкие дороги',         icon: '🏛️', theme: 'oldtown',    unlock: {} },
-  { id: 'sleep',      name: 'Спальный район', feature: 'Автобусы и очереди',   icon: '🏘️', theme: 'sleep',      unlock: { stars: 3, levels: ['old-2'] } },
-  { id: 'center',     name: 'Центр',          feature: 'Большой трафик',       icon: '🏙️', theme: 'center',     unlock: { stars: 8, playerLevel: 3 } },
-  { id: 'market',     name: 'Рынок',          feature: 'Такси и нервы',        icon: '🛒', theme: 'market',     unlock: { stars: 13 } },
-  { id: 'industrial', name: 'Промзона',       feature: 'Грузовой транспорт',   icon: '🏭', theme: 'industrial', unlock: { stars: 18, reputation: { center: 1 } } },
-  { id: 'highway',    name: 'Автомагистраль', feature: 'Высокая скорость',     icon: '🛣️', theme: 'highway',    unlock: { stars: 24, playerLevel: 6 } },
+  { id: 'oldtown',    name: 'Старый город',  area: 'вдоль ул. Фрунзе',          feature: 'Узкие улицы',         icon: '🏛️', theme: 'oldtown',    unlock: {} },
+  { id: 'sleep',      name: 'Микрорайоны',   area: 'юг, ул. Ахунбаева',         feature: 'Автобусы и очереди',  icon: '🏘️', theme: 'sleep',      unlock: { stars: 3, levels: ['old-2'] } },
+  { id: 'center',     name: 'Центр',         area: 'пр. Чуй',                   feature: 'Большой трафик',      icon: '🏙️', theme: 'center',     unlock: { stars: 8, playerLevel: 3 } },
+  { id: 'market',     name: 'Ошский рынок',  area: 'запад, ул. Бейшеналиевой',  feature: 'Такси и нервы',       icon: '🛒', theme: 'market',     unlock: { stars: 13 } },
+  { id: 'industrial', name: 'Промзона',      area: 'восток, ул. Анкара',        feature: 'Грузовой транспорт',  icon: '🏭', theme: 'industrial', unlock: { stars: 18, reputation: { center: 1 } } },
+  { id: 'highway',    name: 'Магистрали',    area: 'ул. Льва Толстого',         feature: 'Высокая скорость',    icon: '🛣️', theme: 'highway',    unlock: { stars: 24, playerLevel: 6 } },
 ];
 
 const R = (S, R_, L) => ({ S, R: R_, L });
@@ -115,6 +115,32 @@ export const CHALLENGES = [
   { id: 'ch-clear', name: 'Разгрузка за минуту', icon: '🧹', map: 'big', district: 'center', hard: true,
     spawn: { rate: 12, growth: 0, mix: { car: .85, bus: .15 }, routes: R(.65, .2, .15), preload: 7 }, goal: { type: 'clear', queue: 4 }, timeLimit: 60, events: [] },
 ];
+
+/* Реальные перекрёстки Бишкека (координаты узлов OpenStreetMap).
+   Самые загруженные — из открытой аналитики 2ГИС (октябрь 2024): Чуй/Манаса, Чуй/Тоголок Молдо,
+   Чуй/Курманжан Датки, Ахунбаева/Малдыбаева, Байтик Баатыра/Ахунбаева, Жукеева-Пудовкина/Ахунбаева,
+   Льва Толстого/Логвиненко, Льва Толстого/Панфилова, Анкара/Валиханова. */
+export const PLACES = {
+  'old-1':    { place: 'ул. Фрунзе × бул. Эркиндик',              at: [42.8806332, 74.6066700] },
+  'old-2':    { place: 'ул. Фрунзе × ул. Абдрахманова',           at: [42.8806128, 74.6117526] },
+  'old-3':    { place: 'ул. Фрунзе × ул. Тоголок Молдо',          at: [42.8812889, 74.5963497] },
+  'sleep-1':  { place: 'ул. Ахунбаева × ул. Малдыбаева',          at: [42.8432270, 74.5987622], hot: true },
+  'sleep-2':  { place: 'ул. Ахунбаева × ул. Байтик Баатыра',      at: [42.8429224, 74.6088106], hot: true },
+  'sleep-3':  { place: 'ул. Ахунбаева × ул. Жукеева-Пудовкина',   at: [42.8425415, 74.6154911], hot: true },
+  'center-1': { place: 'пр. Чуй × пр. Манаса',                    at: [42.8765928, 74.5882993], hot: true },
+  'center-2': { place: 'пр. Чуй × ул. Тоголок Молдо',             at: [42.8762048, 74.5959944], hot: true },
+  'center-3': { place: 'пр. Чуй × ул. Абдрахманова',              at: [42.8757095, 74.6116586] },
+  'market-1': { place: 'пр. Чуй × ул. Бейшеналиевой',             at: [42.8773414, 74.5717444] },
+  'market-2': { place: 'ул. Киевская × ул. Бейшеналиевой',        at: [42.8760993, 74.5716367] },
+  'market-3': { place: 'пр. Жибек Жолу × ул. Фучика',             at: [42.8838434, 74.5557645] },
+  'ind-1':    { place: 'ул. Анкара × ул. Валиханова',             at: [42.8557570, 74.6754539], hot: true },
+  'ind-2':    { place: 'ул. Путепроводная × ул. Ауэзова',         at: [42.8670113, 74.6906151] },
+  'ind-3':    { place: 'ул. Анкара × ул. Кара-Жыгач',             at: [42.8556804, 74.6565698] },
+  'hw-1':     { place: 'ул. Льва Толстого × ул. Логвиненко',      at: [42.8630135, 74.5982899], hot: true },
+  'hw-2':     { place: 'ул. Льва Толстого × ул. Панфилова',       at: [42.8629475, 74.5999590], hot: true },
+  'hw-3':     { place: 'пр. Чуй × ул. Курманжан Датки',           at: [42.8751150, 74.6370206], hot: true },
+};
+for (const l of LEVELS) Object.assign(l, PLACES[l.id]);
 
 export const levelById = id => LEVELS.find(l => l.id === id) || CHALLENGES.find(c => c.id === id) || null;
 export const districtById = id => DISTRICTS.find(d => d.id === id);

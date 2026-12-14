@@ -344,7 +344,7 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
     if (S.frozen > 0) { ctx.fillStyle = Math.floor(S.time * 8) % 2 ? 'rgba(232,65,58,.12)' : 'rgba(47,111,235,.12)'; ctx.fillRect(0, 0, r.width, r.height); }
     if (zenMode) pill(r.width / 2, r.height - 22, 'Выбери направление — успокоить водителей', '#9B51E0', '#FFFFFF', 12);
   }
-  const FONT = '"Rubik",system-ui,sans-serif', EMO = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  const FONT = '"Inter",system-ui,sans-serif', EMO = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
   function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
   function emoji(e, x, y, s) { ctx.fillStyle = '#000'; ctx.font = `${s}px ${EMO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(e, x, y); }
   function txt(t, x, y, s, color, outline) {

@@ -38,7 +38,7 @@ export const totalStars = S => Object.values(S.levels).reduce((n, l) => n + (l.s
 export function unlockState(S, districtId) {
   const d = districtById(districtId), u = d.unlock || {};
   const need = [];
-  if (u.stars && totalStars(S) < u.stars) need.push(`⭐ ${totalStars(S)}/${u.stars}`);
+  if (u.stars && totalStars(S) < u.stars) need.push(`звёзды ${totalStars(S)}/${u.stars}`);
   if (u.playerLevel && S.profile.level < u.playerLevel) need.push(`уровень ${u.playerLevel}`);
   for (const id of u.levels || []) if (!(S.levels[id]?.stars > 0)) need.push(`пройти «${levelById(id).name}»`);
   for (const [dist, tier] of Object.entries(u.reputation || {})) if (repTier(S.rep[dist] || 0) < tier) need.push(`репутация «${districtById(dist).name}»: ${REP_TITLES[tier][1]}`);

@@ -28,4 +28,4 @@ export const EXTRA_TEXT = {
   noWhistle: () => 'Не использовать свисток',
   buses:     e => `Пропустить ${e.n} автобусов`,
 };
-export const GOAL_ICON = { cars: '🚗', time: '⏱', special: '⭐', clear: '🧹', endless: '♾️' };
+export const GOAL_ICON = { cars: 'Машины', time: 'Осталось', special: 'Цель', clear: 'Разгрузка:', endless: 'Счёт' };

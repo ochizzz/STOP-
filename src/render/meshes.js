@@ -119,7 +119,7 @@ export function cityGeometry(geo, theme, rand) {
         const n = 1 + Math.floor(rand() * 3);
         for (let k = 0; k < n; k++) {
           const tx = lx + 8 + rand() * (lw - 16), tz = ly + 8 + rand() * (lh - 16), r = 7 + rand() * 5;
-          T.push(cyl(1.6, 2, 8, 5, '#7A5A3C', tx, 4.5, tz), ico(r, rand() < .5 ? '#4FA65B' : '#3F9150', tx, 8 + r * .9, tz));
+          T.push(cyl(1.6, 2, 8, 5, '#8A7A68', tx, 4.5, tz), ico(r, rand() < .5 ? '#8DB57A' : '#7AA86A', tx, 8 + r * .9, tz));
         }
         continue;
       }
@@ -127,9 +127,9 @@ export function cityGeometry(geo, theme, rand) {
       const bw = lw * (.75 + rand() * .2), bd = lh * (.75 + rand() * .2), bxx = lx + lw / 2, bzz = ly + lh / 2;
       P.push(box(bw, h, bd, theme.walls, bxx, 1, bzz));
       P.push(box(bw + 1.5, 3, bd + 1.5, roof, bxx, h, bzz));
-      if (rand() < .55) P.push(box(Math.min(10, bw * .3), 5, Math.min(8, bd * .3), '#B8BFCC', bxx + bw * .2, h + 3, bzz - bd * .18));
+      if (rand() < .55) P.push(box(Math.min(10, bw * .3), 5, Math.min(8, bd * .3), '#C4C7CB', bxx + bw * .2, h + 3, bzz - bd * .18));
       // окна полосами (южный фасад, к камере)
-      for (let f = 8; f < h - 4; f += 9) P.push(box(bw * .8, 3, .6, '#8EA3BE', bxx, f, bzz + bd / 2 + .2));
+      for (let f = 8; f < h - 4; f += 9) P.push(box(bw * .8, 3, .6, '#A9B4C0', bxx, f, bzz + bd / 2 + .2));
     }
   }
   return merge([...P, ...T]);

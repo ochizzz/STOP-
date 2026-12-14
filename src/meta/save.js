@@ -75,7 +75,7 @@ export function migrateV2(old) {
   const st = old.stats || {};
   Object.assign(d.stats, { shifts: st.shifts || 0, cars: st.cars || 0, crashes: st.crashes || 0, amb: st.amb || 0 });
   if (old.settings) Object.assign(d.settings, old.settings);
-  if (refund) d.notices.push(`Магазин теперь только с косметикой. Бустеры и улучшения возвращены: +${refund} 💵`);
+  if (refund) d.notices.push(`Магазин теперь только с косметикой. Бустеры и улучшения возвращены: +${refund} сом`);
   d.notices.push('Добро пожаловать в STOP! 3.0: новый город, районы и настоящие перекрёстки.');
   return d;
 }
