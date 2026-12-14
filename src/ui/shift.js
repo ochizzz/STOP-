@@ -4,7 +4,7 @@
    Тап по машине — информация и доступные команды. */
 import { createWorld, worldWidth, STEP, FUME } from '../sim/world.js';
 import { createClock } from '../sim/clock.js';
-import { createScene3D, TILT } from '../render/scene3d.js';
+import { createScene3D, viewFor } from '../render/scene3d.js';
 import { HEAD } from '../sim/roadgraph.js';
 import { THEMES } from '../config/maps.js';
 import { districtById } from '../config/levels.js';
@@ -30,12 +30,11 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
   const stage = $('gStage'), cv3 = $('g3d'), cv2 = $('g2d'), ctx = cv2.getContext('2d');
   const district = districtById(level.district) || { theme: 'center' };
   const theme = THEMES[district.theme];
-  // высота мира под пропорции экрана (камера наклонена)
+  // размер мира под экран: диагональная камера, край мира = край кадра вдоль веток
   const r0 = stage.getBoundingClientRect();
-  const W = worldWidth(level.map);
-  const H = Math.round(Math.max(620, Math.min(1300, W * (r0.height / Math.max(1, r0.width)) / Math.cos(TILT))));
-  const world = createWorld(level, { seed, H, W });
-  const scene = createScene3D(cv3, world, theme, { quality: settings.quality, cosmetics, seed });
+  const view = viewFor(worldWidth(level.map), r0.width, r0.height);
+  const world = createWorld(level, { seed, H: view.H, W: view.W });
+  const scene = createScene3D(cv3, world, theme, { quality: settings.quality, cosmetics, seed, viewW: view.Fw });
   const clock = createClock(STEP, 5);
   const geo = world.geo;
   let raf = 0, last = performance.now(), paused = false, running = true, ended = false, alpha = 1;
@@ -50,7 +49,9 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
     cv2.width = r.width * dpr; cv2.height = r.height * dpr; cv2.style.width = r.width + 'px'; cv2.style.height = r.height + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     scene.resize();
+    orientArms?.();
   }
+  let orientArms = null;
   resize2d();
   const onResize = () => resize2d();
   window.addEventListener('resize', onResize, L);
@@ -62,16 +63,30 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
   for (const A of geo.arms) {
     const b = document.createElement('button');
     b.className = 'arm'; b.dataset.a = A;
-    const h = HEAD[A], deg = Math.atan2(h[1], h[0]) * 180 / Math.PI;
-    b.innerHTML = `<svg viewBox="0 0 24 24" style="transform:rotate(${deg}deg)"><path d="M4 12h13M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 12h13M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     b.addEventListener('pointerdown', e => { e.stopPropagation(); audio(); });
     b.addEventListener('click', e => { e.stopPropagation(); onArm(A); });
     armsEl.appendChild(b); armBtns[A] = b;
   }
+  // стрелка показывает направление движения так, как его видно на экране
+  const armBack = {};
+  orientArms = () => {
+    // кнопка не должна закрывать регулировщика: отодвигаем её назад вдоль подъезда
+    const cp = scene.project(geo.cop.x, geo.cop.y, 18);
+    for (const A of geo.arms) {
+      armBack[A] = 0;
+      for (let k = 0; k < 8; k++) { const an = armAnchor(A), p = scene.project(an.x, an.y, 4); if (Math.hypot(p.x - cp.x, p.y - cp.y) > 64) break; armBack[A] += 16; }
+    }
+    for (const A of geo.arms) {
+      const h = HEAD[A], an = armAnchor(A), p = scene.project(an.x, an.y), q = scene.project(an.x + h[0] * 40, an.y + h[1] * 40);
+      armBtns[A].firstChild.style.transform = `rotate(${Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI}deg)`;
+    }
+  };
+  orientArms();
   function armAnchor(A) {
     const h = HEAD[A], vert = h[0] === 0, n = vert ? geo.nv : geo.nh, ext = vert ? geo.by : geo.bx;
-    const r = [-h[1], h[0]];
-    return { x: geo.C.x - h[0] * (ext + 104) + r[0] * (n * geo.LW + 30), y: geo.C.y - h[1] * (ext + 104) + r[1] * (n * geo.LW + 30) };
+    const r = [-h[1], h[0]], back = armBack[A] || 0;
+    return { x: geo.C.x - h[0] * (ext + 62 + back) + r[0] * (n * geo.LW + 26), y: geo.C.y - h[1] * (ext + 62 + back) + r[1] * (n * geo.LW + 26) };
   }
   function onArm(A) {
     if (!running || paused || world.S.over) return;
@@ -263,6 +278,22 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
     const nn = b.querySelector('.n'); if (nn) nn.textContent = n ?? '';
   }
 
+  // точка у края экрана на въездной полосе: там, где очередь уходит за кадр
+  function edgePoint(A, r) {
+    const h = HEAD[A], vert = h[0] === 0, n = vert ? geo.nv : geo.nh, ext = vert ? geo.by : geo.bx, o = n * geo.LW / 2;
+    const rr = [-h[1], h[0]];
+    const a = scene.project(geo.C.x - h[0] * ext + rr[0] * o, geo.C.y - h[1] * ext + rr[1] * o);
+    const b = scene.project(geo.C.x - h[0] * (ext + 600) + rr[0] * o, geo.C.y - h[1] * (ext + 600) + rr[1] * o);
+    const mx = 62, top = 150, bot = r.height - 150;
+    let t = 1;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    if (a.x + dx * t > r.width - mx) t = (r.width - mx - a.x) / dx;
+    if (a.x + dx * t < mx) t = (mx - a.x) / dx;
+    if (a.y + dy * t > bot) t = Math.min(t, (bot - a.y) / dy);
+    if (a.y + dy * t < top) t = Math.min(t, (top - a.y) / dy);
+    return { x: a.x + dx * t, y: a.y + dy * t - 18 };
+  }
+
   /* ---------- 2D-слой: настроение, реплики, подсказки ---------- */
   function drawOverlay(dt) {
     const r = stage.getBoundingClientRect();
@@ -284,10 +315,8 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
     for (const A of geo.arms) {
       const off = world.cars.filter(c => !c.dead && c.path?.approach === A && !c.granted && c.visibleAt === null);
       if (!off.length) continue;
-      const h = HEAD[A], an = armAnchor(A);
-      let p = scene.project(an.x - h[0] * 400, an.y - h[1] * 400);
-      p = { x: Math.max(36, Math.min(r.width - 36, p.x)), y: Math.max(140, Math.min(r.height - 30, p.y)) };
-      pill(p.x, p.y, `+${off.length} 🚗`, '#FFFFFF', '#1F2433', 12);
+      const p = edgePoint(A, r);
+      pill(p.x, p.y, `+${off.length} в очереди`, '#FFFFFF', '#1F2433', 12);
     }
     // настроение и спецтранспорт
     for (const c of world.cars) {
@@ -338,7 +367,7 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
       const A = geo.arms.find(X => world.sig[X].state !== 'GO') || geo.arms[0];
       const an = scene.project(armAnchor(A).x, armAnchor(A).y);
       const bob = Math.sin(S.time * 6) * 6;
-      pill(an.x, an.y - 58, 'Нажми стрелку или свайпни к центру', '#1F2433', '#FFFFFF', 12);
+      pill(r.width / 2, r.height - 150, 'Нажми стрелку или свайпни вдоль дороги', '#1F2433', '#FFFFFF', 12);
       emoji('👆', an.x + 14, an.y + 30 + bob, 30);
     }
     if (S.frozen > 0) { ctx.fillStyle = Math.floor(S.time * 8) % 2 ? 'rgba(232,65,58,.12)' : 'rgba(47,111,235,.12)'; ctx.fillRect(0, 0, r.width, r.height); }
@@ -376,9 +405,11 @@ function createShift({ level, seed, cosmetics, hints, onEnd }) {
 
   /* ---------- цикл ---------- */
   function placeArms() {
+    const r = stage.getBoundingClientRect();
     for (const A of geo.arms) {
       const an = armAnchor(A), p = scene.project(an.x, an.y, 4);
-      armBtns[A].style.transform = `translate(${p.x - 24}px,${p.y - 24}px)`;
+      const x = Math.max(30, Math.min(r.width - 30, p.x)), y = Math.max(150, Math.min(r.height - 130, p.y));
+      armBtns[A].style.transform = `translate(${x - 24}px,${y - 24}px)`;
     }
   }
   function loop(now) {

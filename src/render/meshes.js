@@ -93,43 +93,80 @@ export function lightBar(type, len) {
   return grp;
 }
 
-/* ---------- город: здания и деревья вокруг перекрёстка ---------- */
+/* ---------- уличная мебель ---------- */
+export const cylinder = (r, h, color, x, y, z, seg = 10) => cyl(r, r, h, seg, color, x, y + h / 2, z);
+// фонарь: опора на тротуаре, консоль над дорогой в сторону (dx, dz)
+export function streetLamp(x, z, dx, dz) {
+  const pole = '#5E6268';
+  return [
+    box(3, 1.4, 3, '#8B8F95', x, 2, z),
+    cyl(.75, .9, 34, 6, pole, x, 2 + 17, z),
+    box(Math.abs(dx) * 9 + 1.2, 1, Math.abs(dz) * 9 + 1.2, pole, x + dx * 4.5, 35.5, z + dz * 4.5),
+    box(Math.abs(dx) * 4 + 2.4, 1.4, Math.abs(dz) * 4 + 2.4, '#E9E7DF', x + dx * 9, 34.6, z + dz * 9),
+  ];
+}
+
+/* ---------- город: кварталы вокруг перекрёстка ----------
+   Камера смотрит с юго-востока, поэтому дома ближе к ней (восточнее вертикальной улицы
+   и южнее горизонтальной) не должны заслонять проезжую часть: их высота ограничена
+   расстоянием до дороги — у перекрёстка низкие, вглубь квартала выше. */
 export function cityGeometry(geo, theme, rand) {
-  const { C, bx, by, W, H } = geo;
+  const { C, bx, by } = geo;
+  const span = geo.span || 900, inView = geo.inView || (() => true);
   const P = [], T = [];
   const walk = 22;                    // тротуар
-  const blocks = [
-    [-80, -80, C.x - bx - walk, C.y - by - walk], [C.x + bx + walk, -80, W + 80, C.y - by - walk],
-    [-80, C.y + by + walk, C.x - bx - walk, H + 80], [C.x + bx + walk, C.y + by + walk, W + 80, H + 80],
-  ];
+  const has = a => !geo.arms || geo.arms.includes(a);
+  const xa = C.x - span, xb = C.x + span, za = C.y - span, zb = C.y + span;
+  const L = C.x - bx - walk, R = C.x + bx + walk, T0 = C.y - by - walk, B = C.y + by + walk;
+  // если у перекрёстка нет какой-то стороны — соседние кварталы смыкаются
+  const blocks = [];
+  if (has('N')) blocks.push([xa, za, L, T0], [R, za, xb, T0]); else blocks.push([xa, za, xb, T0]);
+  if (has('S')) blocks.push([xa, B, L, zb], [R, B, xb, zb]); else blocks.push([xa, B, xb, zb]);
+  if (!has('W')) blocks.push([xa, T0, L, B]);
+  if (!has('E')) blocks.push([R, T0, xb, B]);
+  const glass = '#A8B3BE', base = '#8F9399';
+  const tree = (tx, tz, r) => T.push(cyl(1.4, 1.8, 7, 5, '#7D6E5E', tx, 4.5, tz), ico(r, rand() < .5 ? '#8FB07C' : '#7DA36B', tx, 6 + r * .9, tz));
+  // сколько можно подняться, не закрывая дорогу (дом выше — тень на экране длиннее)
+  const maxH = (cx, cz, hw, hd) => {
+    let lim = 200;
+    if (cx > C.x && has(cz < C.y ? 'N' : 'S')) lim = Math.min(lim, (cx - hw - (C.x + bx)) * 1.25);
+    if (cz > C.y && has(cx < C.x ? 'W' : 'E')) lim = Math.min(lim, (cz - hd - (C.y + by)) * 1.25);
+    return lim;
+  };
   for (const [x0, y0, x1, y1] of blocks) {
     // газон / двор
     P.push(box(x1 - x0, 1.2, y1 - y0, theme.ground, (x0 + x1) / 2, .6, (y0 + y1) / 2));
-    // дома рядами вдоль улиц
-    const lots = [];
+    // участки сеткой
     const sx = x1 - x0, sy = y1 - y0;
-    const nx = Math.max(1, Math.round(sx / 70)), ny = Math.max(1, Math.round(sy / 80));
+    const nx = Math.max(1, Math.round(sx / 74)), ny = Math.max(1, Math.round(sy / 74));
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
-      const cx0 = x0 + i * sx / nx, cy0 = y0 + j * sy / ny;
-      lots.push([cx0 + 6, cy0 + 6, sx / nx - 12, sy / ny - 12]);
-    }
-    for (const [lx, ly, lw, lh] of lots) {
+      const lx = x0 + i * sx / nx + 7, ly = y0 + j * sy / ny + 7, lw = sx / nx - 14, lh = sy / ny - 14;
       if (lw < 16 || lh < 16) continue;
-      if (rand() < theme.trees) {
-        const n = 1 + Math.floor(rand() * 3);
-        for (let k = 0; k < n; k++) {
-          const tx = lx + 8 + rand() * (lw - 16), tz = ly + 8 + rand() * (lh - 16), r = 7 + rand() * 5;
-          T.push(cyl(1.6, 2, 8, 5, '#8A7A68', tx, 4.5, tz), ico(r, rand() < .5 ? '#8DB57A' : '#7AA86A', tx, 8 + r * .9, tz));
-        }
+      const cx = lx + lw / 2, cz = ly + lh / 2;
+      if (!inView(cx, cz, 0) && !inView(cx, cz, 60)) continue;
+      // расстояние от участка до перекрёстка (по ближней стороне)
+      const near = Math.min(Math.abs(cx - C.x) - bx, Math.abs(cz - C.y) - by);
+      if (rand() < theme.trees + (near < 60 ? .1 : 0)) {
+        const n = 2 + Math.floor(rand() * 3);
+        for (let k = 0; k < n; k++) tree(lx + 8 + rand() * (lw - 16), ly + 8 + rand() * (lh - 16), 6 + rand() * 4);
         continue;
       }
-      const h = 16 + rand() * 46, roof = theme.roofs[Math.floor(rand() * theme.roofs.length)];
-      const bw = lw * (.75 + rand() * .2), bd = lh * (.75 + rand() * .2), bxx = lx + lw / 2, bzz = ly + lh / 2;
-      P.push(box(bw, h, bd, theme.walls, bxx, 1, bzz));
-      P.push(box(bw + 1.5, 3, bd + 1.5, roof, bxx, h, bzz));
-      if (rand() < .55) P.push(box(Math.min(10, bw * .3), 5, Math.min(8, bd * .3), '#C4C7CB', bxx + bw * .2, h + 3, bzz - bd * .18));
-      // окна полосами (южный фасад, к камере)
-      for (let f = 8; f < h - 4; f += 9) P.push(box(bw * .8, 3, .6, '#A9B4C0', bxx, f, bzz + bd / 2 + .2));
+      const bw = lw * (.72 + rand() * .22), bd = lh * (.72 + rand() * .22);
+      const lim = maxH(cx, cz, bw / 2, bd / 2);
+      const storeys = near > 150 && rand() < .35 ? 9 + Math.floor(rand() * 5) : near > 60 ? 4 + Math.floor(rand() * 2) : 2 + Math.floor(rand() * 3);
+      const h = Math.max(9, Math.min(lim, storeys * 9 + 3));
+      if (h < 12) { for (let k = 0; k < 2; k++) tree(lx + 8 + rand() * (lw - 16), ly + 8 + rand() * (lh - 16), 5 + rand() * 3); continue; }
+      const roof = theme.roofs[Math.floor(rand() * theme.roofs.length)];
+      P.push(box(bw, 4, bd, base, cx, 1, cz));                                     // цоколь
+      P.push(box(bw, h - 4, bd, theme.walls, cx, 5, cz));
+      P.push(box(bw + 1.4, 2.6, bd + 1.4, roof, cx, h + 1, cz));                    // парапет
+      P.push(box(bw - 3, .6, bd - 3, shade(roof, -.08), cx, h + 3.4, cz));
+      if (rand() < .5) P.push(box(Math.min(10, bw * .3), 5, Math.min(8, bd * .3), '#C4C7CB', cx + bw * .2, h + 3.6, cz - bd * .18));
+      // окна полосами на двух фасадах, видимых камере (юг и восток)
+      for (let f = 9; f < h - 3; f += 9) {
+        P.push(box(bw * .82, 3.2, .6, glass, cx, f, cz + bd / 2 + .2));
+        P.push(box(.6, 3.2, bd * .82, glass, cx + bw / 2 + .2, f, cz));
+      }
     }
   }
   return merge([...P, ...T]);

@@ -1,11 +1,25 @@
 /* ============ 3D-сцена смены (Presentation Layer) ============
    Читает состояние симуляции и рисует его. Ничего не меняет в правилах.
-   Камера сверху с лёгким наклоном, не вращается (п. 19 ТЗ). */
+   Диагональная изометрическая камера в портрете, не вращается (п. 19 ТЗ). */
 import * as THREE from 'three';
-import { MAT, vehicleGeometry, lightBar, cityGeometry, copModel, coneGeometry, box, merge } from './meshes.js';
+import { MAT, vehicleGeometry, lightBar, cityGeometry, copModel, coneGeometry, box, cylinder, streetLamp, merge } from './meshes.js';
 import { HEAD } from '../sim/roadgraph.js';
 
-export const TILT = .38;                 // наклон камеры, рад
+/* Диагональная «стратегическая» камера: повёрнута на 45° вокруг вертикали,
+   смотрит сверху-сбоку. Ортографическая, портретная, не вращается во время смены. */
+export const AZ = Math.PI / 4;           // азимут камеры (с юго-востока)
+export const EL = .8;                    // возвышение камеры, рад (~46°)
+const SPAN = 1500;                       // как далеко тянутся дороги и кварталы от центра
+
+/* Размер мира под экран: ширина кадра в мировых единицах и квадратный мир,
+   край которого совпадает с краем экрана вдоль каждой ветки перекрёстка. */
+export function viewFor(baseW, stageW, stageH) {
+  const Fw = Math.round(baseW * .86);
+  const aspect = Math.max(.5, stageH / Math.max(1, stageW));
+  const along = Math.min((Fw / 2) / Math.cos(AZ), (Fw * aspect / 2) / (Math.sin(AZ) * Math.sin(EL)));
+  const S = Math.round(along * 2);
+  return { Fw, W: S, H: S };
+}
 
 export function createScene3D(canvas, world, theme, opts = {}) {
   const geo = world.geo, { C, bx, by, W, H, LW } = geo;
@@ -16,69 +30,112 @@ export function createScene3D(canvas, world, theme, opts = {}) {
   renderer.shadowMap.enabled = opts.quality !== 'low';
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(theme.ground);
+  const bg = new THREE.Color(theme.ground).lerp(new THREE.Color('#F4F3EF'), .35);
+  scene.background = bg;
 
   // ---------- камера ----------
-  const Hv = H * Math.cos(TILT);
-  const camera = new THREE.OrthographicCamera(-W / 2, W / 2, Hv / 2, -Hv / 2, 1, 5000);
-  const D = 1800;
-  camera.position.set(C.x, D * Math.cos(TILT), H / 2 + D * Math.sin(TILT));
-  camera.lookAt(C.x, 0, H / 2);
+  const Fw = opts.viewW || W;
+  const camera = new THREE.OrthographicCamera(-Fw / 2, Fw / 2, Fw, -Fw, 1, 6000);
+  const D = 2200;
+  camera.position.set(C.x + D * Math.cos(EL) * Math.sin(AZ), D * Math.sin(EL), C.y + D * Math.cos(EL) * Math.cos(AZ));
+  camera.lookAt(C.x, 0, C.y);
+  function fitCamera(w, h) {
+    const a = Math.max(.5, h / Math.max(1, w));
+    camera.left = -Fw / 2; camera.right = Fw / 2; camera.top = Fw * a / 2; camera.bottom = -Fw * a / 2;
+    camera.updateProjectionMatrix();
+  }
+  { const r = canvas.parentElement.getBoundingClientRect(); fitCamera(r.width, r.height); }
+  scene.fog = new THREE.Fog(bg, D + 120, D + 1500);
 
   // ---------- свет ----------
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x9c907a, 1.15);
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-  sun.position.set(C.x - 260, 520, H / 2 - 320);
-  sun.target.position.set(C.x, 0, H / 2);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xa49a88, 1.05);
+  const sun = new THREE.DirectionalLight(0xfff6ea, 1.75);
+  sun.position.set(C.x - 380, 900, C.y + 300);       // солнце с юго-запада: тени ложатся вправо
+  sun.target.position.set(C.x, 0, C.y);
   sun.castShadow = renderer.shadowMap.enabled;
-  sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -W * .9, right: W * .9, top: H * .75, bottom: -H * .75, near: 50, far: 1600 });
-  sun.shadow.bias = -.0015;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -720, right: 720, top: 720, bottom: -720, near: 50, far: 2600 });
+  sun.shadow.bias = -.0012; sun.shadow.normalBias = .6;
   scene.add(hemi, sun, sun.target);
 
-  // ---------- дорога и разметка ----------
+  // ---------- дорога, тротуары, разметка ----------
+  const hasArm = a => geo.arms.includes(a);
+  const x0 = C.x - SPAN, x1 = C.x + SPAN, z0 = C.y - SPAN, z1 = C.y + SPAN;
   const roadMat = new THREE.MeshLambertMaterial({ color: theme.road });
   const mkPlane = (w, d, mat, x, z, y = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m; };
-  const ground = mkPlane(W + 400, H + 400, new THREE.MeshLambertMaterial({ color: theme.ground }), C.x, H / 2, -.5);
-  const hasArm = a => geo.arms.includes(a);
-  // вертикальная дорога
-  const vTop = hasArm('N') ? -200 : C.y - by, vBot = hasArm('S') ? H + 200 : C.y + by;
-  mkPlane(bx * 2, vBot - vTop, roadMat, C.x, (vTop + vBot) / 2, .05);
-  const hL = hasArm('W') ? -200 : C.x - bx, hR = hasArm('E') ? W + 200 : C.x + bx;
-  mkPlane(hR - hL, by * 2, roadMat, (hL + hR) / 2, C.y, .06);
-  // тротуары
-  const walkMat = new THREE.MeshLambertMaterial({ color: theme.walk });
-  const walk = 22;
-  const curb = (x0, z0, x1, z1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x1 - x0), 2, Math.abs(z1 - z0)), walkMat); m.position.set((x0 + x1) / 2, 1, (z0 + z1) / 2); m.receiveShadow = true; scene.add(m); };
+  const ground = mkPlane(SPAN * 4, SPAN * 4, new THREE.MeshLambertMaterial({ color: theme.ground }), C.x, C.y, -.5);
+  const vTop = hasArm('N') ? z0 : C.y - by, vBot = hasArm('S') ? z1 : C.y + by;
+  const hL = hasArm('W') ? x0 : C.x - bx, hR = hasArm('E') ? x1 : C.x + bx;
+  const roadV = mkPlane(bx * 2, vBot - vTop, roadMat, C.x, (vTop + vBot) / 2, .05);
+  const roadH = mkPlane(hR - hL, by * 2, roadMat, (hL + hR) / 2, C.y, .06);
+  // тротуары и бордюры — одна геометрия
+  const walk = 22, curbC = '#B9BCC0', S = [];
+  const slab = (ax, az, bx2, bz2, h, col, y = 0) => S.push(box(Math.abs(bx2 - ax), h, Math.abs(bz2 - az), col, (ax + bx2) / 2, y, (az + bz2) / 2));
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const xIn = C.x + sx * bx, zIn = C.y + sz * by;
-    const xFar = sx < 0 ? -200 : W + 200, zFar = sz < 0 ? -200 : H + 200;
-    curb(xIn + sx * walk, zIn, xFar, zIn + sz * walk);           // вдоль горизонтальной дороги
-    curb(xIn, zIn + sz * walk, xIn + sx * walk, zFar);           // вдоль вертикальной
-    curb(xIn, zIn, xIn + sx * walk, zIn + sz * walk);            // угол
+    const xFar = sx < 0 ? x0 : x1, zFar = sz < 0 ? z0 : z1;
+    slab(xIn, zIn, xIn + sx * walk, zIn + sz * walk, 2, theme.walk);                  // угол
+    slab(xIn + sx * walk, zIn, xFar, zIn + sz * walk, 2, theme.walk);                 // вдоль горизонтальной
+    slab(xIn, zIn + sz * walk, xIn + sx * walk, zFar, 2, theme.walk);                 // вдоль вертикальной
+    // бордюрный камень по кромке дороги
+    slab(xIn, zIn, xFar, zIn + sz * 1.6, 2.5, curbC);
+    slab(xIn, zIn, xIn + sx * 1.6, zFar, 2.5, curbC);
   }
-  // если стороны нет — тротуар перекрывает её
-  if (!hasArm('N')) curb(C.x - bx - walk, C.y - by - walk, C.x + bx + walk, C.y - by);
-  if (!hasArm('S')) curb(C.x - bx - walk, C.y + by, C.x + bx + walk, C.y + by + walk);
-  if (!hasArm('W')) curb(C.x - bx - walk, C.y - by - walk, C.x - bx, C.y + by + walk);
-  if (!hasArm('E')) curb(C.x + bx, C.y - by - walk, C.x + bx + walk, C.y + by + walk);
-  // разметка
+  if (!hasArm('N')) { slab(C.x - bx - walk, C.y - by - walk, C.x + bx + walk, C.y - by, 2, theme.walk); slab(C.x - bx, C.y - by - 1.6, C.x + bx, C.y - by, 2.5, curbC); }
+  if (!hasArm('S')) { slab(C.x - bx - walk, C.y + by, C.x + bx + walk, C.y + by + walk, 2, theme.walk); slab(C.x - bx, C.y + by, C.x + bx, C.y + by + 1.6, 2.5, curbC); }
+  if (!hasArm('W')) { slab(C.x - bx - walk, C.y - by - walk, C.x - bx, C.y + by + walk, 2, theme.walk); slab(C.x - bx - 1.6, C.y - by, C.x - bx, C.y + by, 2.5, curbC); }
+  if (!hasArm('E')) { slab(C.x + bx, C.y - by - walk, C.x + bx + walk, C.y + by + walk, 2, theme.walk); slab(C.x + bx, C.y - by, C.x + bx + 1.6, C.y + by, 2.5, curbC); }
+  // фонари вдоль тротуаров
+  for (const A of geo.arms) {
+    const h = HEAD[A], vert = h[0] === 0, ext = vert ? by : bx, half = vert ? bx : by;
+    for (const side of [-1, 1]) {
+      const r = [-h[1] * side, h[0] * side];
+      for (let u = ext + 46; u < SPAN; u += 92) {
+        const px = C.x - h[0] * u + r[0] * (half + walk * .55), pz = C.y - h[1] * u + r[1] * (half + walk * .55);
+        S.push(...streetLamp(px, pz, -r[0], -r[1]));
+      }
+    }
+  }
+  const walks = new THREE.Mesh(merge(S), MAT.flat); walks.receiveShadow = true; walks.castShadow = true; scene.add(walks);
+  // разметка (белая, как в Бишкеке)
   const paint = [];
-  const white = '#F4F4F0', yellow = '#F2C230';
-  const dashV = (x, z0, z1, col, solid) => { for (let z = z0; z < z1; z += solid ? 400 : 26) paint.push(box(solid ? 2.2 : 2.4, .15, solid ? z1 - z0 : 13, col, x, .1, solid ? (z0 + z1) / 2 : z + 6.5)); };
-  const dashH = (z, x0, x1, col, solid) => { for (let x = x0; x < x1; x += solid ? 400 : 26) paint.push(box(solid ? x1 - x0 : 13, .15, solid ? 2.2 : 2.4, col, solid ? (x0 + x1) / 2 : x + 6.5, .1, z)); };
+  const white = '#F2F2EE';
+  const lineV = (x, za, zb, w = 2) => paint.push(box(w, .15, zb - za, white, x, .1, (za + zb) / 2));
+  const lineH = (z, xa, xb, w = 2) => paint.push(box(xb - xa, .15, w, white, (xa + xb) / 2, .1, z));
+  const dashV = (x, za, zb) => { for (let z = za; z < zb - 10; z += 30) paint.push(box(2, .15, 14, white, x, .1, z + 7)); };
+  const dashH = (z, xa, xb) => { for (let x = xa; x < xb - 10; x += 30) paint.push(box(14, .15, 2, white, x + 7, .1, z)); };
   const gapV = by + 24, gapH = bx + 24;
-  if (hasArm('N')) { dashV(C.x, -200, C.y - gapV, yellow, true); for (let k = 1; k < geo.nv; k++) { dashV(C.x - k * LW, -200, C.y - gapV, white); dashV(C.x + k * LW, -200, C.y - gapV, white); } }
-  if (hasArm('S')) { dashV(C.x, C.y + gapV, H + 200, yellow, true); for (let k = 1; k < geo.nv; k++) { dashV(C.x - k * LW, C.y + gapV, H + 200, white); dashV(C.x + k * LW, C.y + gapV, H + 200, white); } }
-  if (hasArm('W')) { dashH(C.y, -200, C.x - gapH, yellow, true); for (let k = 1; k < geo.nh; k++) { dashH(C.y - k * LW, -200, C.x - gapH, white); dashH(C.y + k * LW, -200, C.x - gapH, white); } }
-  if (hasArm('E')) { dashH(C.y, C.x + gapH, W + 200, yellow, true); for (let k = 1; k < geo.nh; k++) { dashH(C.y - k * LW, C.x + gapH, W + 200, white); dashH(C.y + k * LW, C.x + gapH, W + 200, white); } }
-  // пешеходные переходы
+  const armV = (za, zb) => {
+    lineV(C.x - 2.2, za, zb, 1.8); lineV(C.x + 2.2, za, zb, 1.8);                     // двойная сплошная
+    lineV(C.x - bx + 3, za, zb, 1.4); lineV(C.x + bx - 3, za, zb, 1.4);               // край проезжей части
+    for (let k = 1; k < geo.nv; k++) { dashV(C.x - k * LW, za, zb); dashV(C.x + k * LW, za, zb); }
+  };
+  const armHz = (xa, xb) => {
+    lineH(C.y - 2.2, xa, xb, 1.8); lineH(C.y + 2.2, xa, xb, 1.8);
+    lineH(C.y - by + 3, xa, xb, 1.4); lineH(C.y + by - 3, xa, xb, 1.4);
+    for (let k = 1; k < geo.nh; k++) { dashH(C.y - k * LW, xa, xb); dashH(C.y + k * LW, xa, xb); }
+  };
+  if (hasArm('N')) armV(z0, C.y - gapV);
+  if (hasArm('S')) armV(C.y + gapV, z1);
+  if (hasArm('W')) armHz(x0, C.x - gapH);
+  if (hasArm('E')) armHz(C.x + gapH, x1);
+  // пешеходные переходы («зебра»)
   for (const A of geo.arms) {
     const h = HEAD[A], vert = h[0] === 0, half = vert ? bx : by, ext = vert ? by : bx;
-    for (let o = -half + 4; o < half - 4; o += 9) {
-      const cx = vert ? C.x + o + 2.5 : C.x - h[0] * (ext + 11), cz = vert ? C.y - h[1] * (ext + 11) : C.y + o + 2.5;
-      paint.push(box(vert ? 5 : 14, .15, vert ? 14 : 5, white, cx, .1, cz));
+    for (let o = -half + 5; o < half - 5; o += 10) {
+      const cx = vert ? C.x + o + 3 : C.x - h[0] * (ext + 11), cz = vert ? C.y - h[1] * (ext + 11) : C.y + o + 3;
+      paint.push(box(vert ? 5.5 : 15, .15, vert ? 15 : 5.5, white, cx, .1, cz));
     }
+  }
+  // люки и заплатки асфальта — чтобы дорога не выглядела пластиковой
+  const rnd = seeded((opts.seed || 7) + 11);
+  const patch = new THREE.Color(theme.road).multiplyScalar(.9).getHex();
+  for (let i = 0; i < 26; i++) {
+    const A = geo.arms[i % geo.arms.length], h = HEAD[A], vert = h[0] === 0, half = vert ? bx : by, ext = vert ? by : bx;
+    const u = ext + 40 + rnd() * 520, o = (rnd() * 2 - 1) * (half - 8);
+    const px = vert ? C.x + o : C.x - h[0] * u, pz = vert ? C.y - h[1] * u : C.y + o;
+    if (i % 3 === 0) paint.push(cylinder(3.4, .2, '#46494D', px, .08, pz));
+    else paint.push(box(8 + rnd() * 18, .1, 6 + rnd() * 10, patch, px, .07, pz));
   }
   const paintMesh = new THREE.Mesh(merge(paint), MAT.flat); paintMesh.receiveShadow = true; scene.add(paintMesh);
   // стоп-линии: цвет = сигнал направления
@@ -86,15 +143,18 @@ export function createScene3D(canvas, world, theme, opts = {}) {
   for (const A of geo.arms) {
     const h = HEAD[A], vert = h[0] === 0, n = vert ? geo.nv : geo.nh, ext = vert ? by : bx;
     const r = [-h[1], h[0]];                                       // сторона въездных полос
-    const len = n * LW - 4, mid = n * LW / 2;
-    const mat = new THREE.MeshBasicMaterial({ color: '#E8413A' });
-    const m = new THREE.Mesh(new THREE.BoxGeometry(vert ? len : 4, .4, vert ? 4 : len), mat);
+    const len = n * LW - 6, mid = n * LW / 2 + 2;
+    const mat = new THREE.MeshBasicMaterial({ color: '#D92D20' });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(vert ? len : 4.5, .4, vert ? 4.5 : len), mat);
     m.position.set(C.x + r[0] * mid - h[0] * (ext + 22), .25, C.y + r[1] * mid - h[1] * (ext + 22));
     scene.add(m); stopLines[A] = m;
   }
-  // город
+  // город: показываем только то, что попадает в кадр
   const rand = seeded(opts.seed || 7);
-  const city = new THREE.Mesh(cityGeometry(geo, theme, rand), MAT.flat);
+  const pv = new THREE.Vector3();
+  camera.updateMatrixWorld();
+  const inView = (x, z, y = 0, m = 1.25) => { pv.set(x, y, z).project(camera); return Math.abs(pv.x) < m && Math.abs(pv.y) < m * 1.1; };
+  const city = new THREE.Mesh(cityGeometry({ ...geo, span: 900, inView }, theme, rand), MAT.flat);
   city.castShadow = true; city.receiveShadow = true; scene.add(city);
   // регулировщик
   const cop = copModel(opts.cosmetics);
@@ -187,7 +247,7 @@ export function createScene3D(canvas, world, theme, opts = {}) {
     // сигналы
     for (const A of geo.arms) {
       const st = world.sig[A].state;
-      stopLines[A].material.color.set(st === 'GO' ? '#33D17A' : st === 'PREPARE' ? (Math.floor(t * 6) % 2 ? '#FFC83D' : '#C99400') : '#E8413A');
+      stopLines[A].material.color.set(st === 'GO' ? '#1E8E57' : st === 'PREPARE' ? (Math.floor(t * 6) % 2 ? '#F2B320' : '#B88300') : '#D92D20');
     }
     // регулировщик: смотрит на последнее открытое направление и машет жезлом
     const greens = geo.arms.filter(A => world.sig[A].state === 'GO');
@@ -229,6 +289,7 @@ export function createScene3D(canvas, world, theme, opts = {}) {
   function resize() {
     const r = canvas.parentElement.getBoundingClientRect();
     renderer.setSize(r.width, r.height, false);
+    fitCamera(r.width, r.height);
     canvas.style.width = r.width + 'px'; canvas.style.height = r.height + 'px';
   }
   function setWeather({ rain, night }) {
@@ -243,7 +304,7 @@ export function createScene3D(canvas, world, theme, opts = {}) {
     copHit() { copFly = 1.3; copLanded = false; },
     dispose() {
       // геометрии машин кэшируются между сменами — освобождаем только своё
-      paintMesh.geometry.dispose(); city.geometry.dispose(); ground.geometry.dispose();
+      paintMesh.geometry.dispose(); city.geometry.dispose(); ground.geometry.dispose(); walks.geometry.dispose(); roadV.geometry.dispose(); roadH.geometry.dispose();
       renderer.renderLists.dispose();
     },
     renderer, canvas,
